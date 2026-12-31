@@ -8,7 +8,7 @@
   "patches": [
     {
       "path": "patches/openrv-core.patch",
-      "sha256": "245730698f076aa8609c10b91ecb9006b590a1c2042e64df95c3dd13cce39d35",
+      "sha256": "03f1d42ac219c87104ae5b366062fddc4f007fe7640191fe4a4eaaecf10d9239",
       "optional_component": null
     },
     {
@@ -743,7 +743,7 @@
       "source": "tests/localization/pref_dialog_lifetime/README.md",
       "destination": "tests/localization/pref_dialog_lifetime/README.md",
       "mode": "100644",
-      "sha256": "191f9c499fea995507a4172d951319238358c11f9568acba5a3eca49c1db42bc",
+      "sha256": "6c0bf2ec93bfa8445261ef0d9e6cd144e07e0d2129969c7e94a4ffb65db99b98",
       "replace": false
     },
     {

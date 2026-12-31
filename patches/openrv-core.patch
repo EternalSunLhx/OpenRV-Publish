@@ -141,7 +141,7 @@ index ef4e501df80957b8a01a4ff4a858acc833707cf0..6eaa8adf4058a1501b588f6b58c1a18d
  
  outfile.write("//\n")
 diff --git a/src/lib/app/RvCommon/CMakeLists.txt b/src/lib/app/RvCommon/CMakeLists.txt
-index 7a6219147b2a45d6083e3f38d9391b7b673d72c6..5b21a04e967280749df2c5f934ef93aae359cfa8 100644
+index 7a6219147b2a45d6083e3f38d9391b7b673d72c6..57611426abda39bf19d503eee1941efadd77ada2 100644
 --- a/src/lib/app/RvCommon/CMakeLists.txt
 +++ b/src/lib/app/RvCommon/CMakeLists.txt
 @@ -25,7 +25,7 @@ SET(CMAKE_AUTORCC
@@ -153,15 +153,15 @@ index 7a6219147b2a45d6083e3f38d9391b7b673d72c6..5b21a04e967280749df2c5f934ef93aa
    REQUIRED
  )
  
-@@ -46,6 +46,8 @@ SET(_sources
+@@ -43,6 +43,8 @@ SET(_sources
+     RvFileDialog.cpp
+     RvConsoleWindow.cpp
+     RvPreferences.cpp
++    RvLanguage.cpp
++    RvUpdateChecker.cpp
      RvDocument.cpp
      RvConsoleApplication.cpp
      RvApplication.cpp
-+    RvLanguage.cpp
-+    RvUpdateChecker.cpp
-     DiagnosticsView.cpp
-     GLView.cpp
-     GLWindow.cpp
 @@ -389,10 +391,48 @@ ADD_CUSTOM_TARGET(
  
  LIST(APPEND _sources ${_about_rv_cpp})
