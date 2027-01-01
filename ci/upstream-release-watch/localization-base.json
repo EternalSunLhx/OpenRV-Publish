@@ -281,7 +281,7 @@
       "source": "ci/localized-release/prepare_release.py",
       "destination": "ci/localized-release/prepare_release.py",
       "mode": "100644",
-      "sha256": "63163928189a26becec2ddbd348cb20ee31021ccea142bb16314b89cb7c5da54",
+      "sha256": "881d53cbe5f53057c0c9d3910e842e55e1863e60e4f21b9513a2400928f3102a",
       "replace": false
     },
     {
@@ -554,7 +554,7 @@
       "source": "ci/localized-release/tests/test_publish_release.py",
       "destination": "ci/localized-release/tests/test_publish_release.py",
       "mode": "100644",
-      "sha256": "59f38ed5283c8089a7925bf165c0b88e1816d8dfdf785cafb3f523a2b0974739",
+      "sha256": "db92f5cd013b86ef57a77f21d41a37dfd11eeb70eaefaeba1d5cfea67b863e5b",
       "replace": false
     },
     {

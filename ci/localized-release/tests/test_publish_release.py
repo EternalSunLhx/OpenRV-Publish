@@ -38,11 +38,15 @@ class ReleaseServer:
         self.final_asset_change = self.post_publish_asset_change = None
         self.source_changed = self.tag_changed = self.keep_temporary_asset_urls = False
         self.latest = self.release_pages = self.release_read_change = None
+        self.hidden_listings = 0
 
     def request(self, method, repository, suffix, payload=None):
         assert (method, repository, payload) == ('GET', workspace.TARGET, None)
         if suffix.startswith('releases?per_page=100&page='):
             self.events.append('list-releases'); page = int(suffix.rsplit('=', 1)[1])
+            if self.exists and self.hidden_listings:
+                self.hidden_listings -= 1
+                return 200, []
             if self.release_pages is not None: return 200, copy.deepcopy(self.release_pages.get(page, []))
             return 200, [copy.deepcopy(self.release)] if self.exists and page == 1 else []
         if suffix == f'releases/{self.release["id"]}':
@@ -198,6 +202,29 @@ class PublishReleaseTests(unittest.TestCase):
         self.assertEqual(server.events[publication - 2:publication], ['verify-upstream', 'verify-tag'])
         self.assertEqual(server.release['body'], self.notes)
         self.assertEqual((result['status'], result['publishedBuildNumber']), ('published', 29))
+
+    @mock.patch.object(prepare_release.time, 'sleep')
+    def test_delayed_draft_visibility_retries_only_reads(self, sleep):
+        server = ReleaseServer(self)
+        server.hidden_listings = 2
+        self.assertEqual(self.publish(server)['status'], 'published')
+        self.assertEqual(sleep.call_args_list, [mock.call(1), mock.call(2)])
+        self.assertEqual([cmd[2] for cmd in server.commands], ['create', 'upload', 'edit'])
+
+    @mock.patch.object(prepare_release.time, 'sleep')
+    def test_missing_or_public_record_after_create_never_allows_upload(self, sleep):
+        server = ReleaseServer(self)
+        server.hidden_listings = 100
+        with self.assertRaisesRegex(ValueError, 'still missing'):
+            self.publish(server)
+        self.assertEqual(sleep.call_count, 5)
+        self.assertEqual([cmd[2] for cmd in server.commands], ['create'])
+        sleep.reset_mock()
+        server = ReleaseServer(self, draft=False)
+        with self.assertRaisesRegex(ValueError, 'must remain a draft'):
+            self.publish(server)
+        sleep.assert_not_called()
+        self.assertEqual([cmd[2] for cmd in server.commands], ['create'])
 
     def test_legacy_product_and_existing_historical_release_are_never_migrated(self):
         self.updater.write_text('// original updater without new naming support\n'); server = ReleaseServer(self)

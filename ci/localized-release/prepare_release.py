@@ -10,6 +10,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 
 from official_release import release_identity
 
@@ -441,8 +442,17 @@ def _publish_public_assets(assets: pathlib.Path, plan: dict, api, projection, *,
         subprocess.run(command + ['create', release.tag, '--repo', TARGET, '--verify-tag', '--draft',
                                   '--latest=false', '--title', title, '--notes-file', str(projection['pending_notes'])],
                        check=True, timeout=1800)
+        # A successful create can precede visibility in the release listing.
+        # Retry only an absent record, never the write or a failed identity check.
         existing = discover_release()
-        if existing is None or existing['draft'] is not True:
+        for delay in (1, 2, 4, 8, 16):
+            if existing is not None:
+                break
+            time.sleep(delay)
+            existing = discover_release()
+        if existing is None:
+            raise ValueError('The newly created release draft is still missing from the release listing')
+        if existing['draft'] is not True:
             raise ValueError('A new release must remain a draft until asset verification finishes')
     release_id = existing['id']
     if legacy is not None:
