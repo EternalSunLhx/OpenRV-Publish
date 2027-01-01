@@ -223,7 +223,14 @@ def main():
                 'Readiness requires the immutable official build plan digest')
         from official_workspace import verify_materialized
         repo = args.repo.resolve(strict=True)
-        plan = verify_materialized(repo, expected_snapshot=os.environ.get('GITHUB_SHA'),
+        controller = os.environ['GITHUB_SHA']
+        snapshot = os.environ.get('ORV_ORIGINAL_SNAPSHOT', controller)
+        if snapshot != controller:
+            require(args.arch == 'x86_64' and SHA.fullmatch(snapshot)
+                    and git(repo, 'merge-base', snapshot, controller) == snapshot,
+                    'Intel recovery requires the original verified controller ancestor')
+            summary['recoveryControllerSha'] = controller
+        plan = verify_materialized(repo, expected_snapshot=snapshot,
                                    expected_build=os.environ.get('ORV_BUILD_NUMBER'))
         summary.update({'controllerSourceSha': plan['localization_snapshot'],
                         'officialSourceCommit': plan['official']['commit_sha'], 'composedTree': plan['patched_tree']})

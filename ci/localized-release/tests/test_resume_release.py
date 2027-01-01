@@ -179,6 +179,63 @@ class SourceEvidenceTests(unittest.TestCase):
         self.assertEqual(len(calls), 101)
 
 
+class IntelRecoveryTests(unittest.TestCase):
+    def failed_intel(self):
+        run, jobs, artifacts = source_fixture()
+        run['conclusion'] = 'cancelled'
+        jobs[2]['conclusion'] = 'cancelled'
+        jobs[2]['steps'][0]['conclusion'] = 'skipped'
+        del artifacts[2]
+        return run, jobs, artifacts
+
+    def test_retry_only_accepts_a_missing_intel_package_and_two_successful_uploads(self):
+        run, jobs, artifacts = self.failed_intel()
+        evidence = resume.validate_source(run, jobs, artifacts, RUN_ID, retry_intel=True)
+        self.assertEqual(set(evidence['artifacts']), {resume.INPUT, *resume.PACKAGES} - {resume.INTEL})
+        with self.assertRaises(ValueError):
+            resume.validate_source(run, jobs, artifacts, RUN_ID)
+        for index in range(len(jobs)):
+            changed = copy.deepcopy(jobs)
+            changed[index]['conclusion'] = 'success' if index == 2 else 'failure'
+            with self.subTest(job=index), self.assertRaises(ValueError):
+                resume.validate_source(run, changed, artifacts, RUN_ID, retry_intel=True)
+        with self.assertRaises(ValueError):
+            resume.validate_source(run, jobs, source_fixture()[2], RUN_ID, retry_intel=True)
+        artifacts[1]['expired'] = True
+        with self.assertRaises(ValueError):
+            resume.validate_source(run, jobs, artifacts, RUN_ID, retry_intel=True)
+
+    def test_recovery_rejects_unpinned_plan_snapshot_release_or_product_number(self):
+        evidence = resume.validate_source(*self.failed_intel(), RUN_ID, retry_intel=True)
+        plan = {'official': {'tag': 'v4.1.1'}, 'localization_snapshot': SOURCE_SHA, 'build_number': 35}
+        pins = {'ORV_RELEASE_TAG': 'v4.1.1', 'ORV_ORIGINAL_SNAPSHOT': SOURCE_SHA,
+                'ORV_BUILD_NUMBER': '35', 'ORV_BUILD_PLAN_SHA256': 'f' * 64}
+        with mock.patch.dict(os.environ, pins):
+            resume.check_intel_plan(evidence, plan, 'f' * 64)
+            for key in pins:
+                with mock.patch.dict(os.environ, {key: 'wrong'}), self.assertRaises(ValueError):
+                    resume.check_intel_plan(evidence, plan, 'f' * 64)
+
+    def test_only_intel_may_identify_the_recovery_run(self):
+        evidence = resume.validate_source(*self.failed_intel(), RUN_ID, retry_intel=True)
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            packages = packages_fixture(root, evidence)
+            with self.assertRaises(ValueError):
+                resume.stage_packages(packages, root / 'no-retry', evidence, intel_run_id=98765)
+            for package in (resume.INTEL, 'localized-release-macOS-arm64'):
+                path = next((packages / package).glob('*.build.json'))
+                record = json.loads(path.read_text())
+                record['runUrl'] = f'https://github.com/{resume.TARGET}/actions/runs/98765'
+                path.write_text(json.dumps(record))
+                if package == resume.INTEL:
+                    resume.stage_packages(packages, root / 'accepted', evidence, intel_run_id=98765)
+                    self.assertEqual((root / 'accepted' / path.name).read_bytes(), path.read_bytes())
+                else:
+                    with self.assertRaises(ValueError):
+                        resume.stage_packages(packages, root / 'wrong-arm', evidence, intel_run_id=98765)
+
+
 class PackageStagingTests(unittest.TestCase):
     def test_staging_keeps_original_package_manifest_and_checksum_bytes(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -300,6 +357,25 @@ class PublishExistingTests(unittest.TestCase):
             self.assertEqual(f['publish'].call_args.kwargs, {'replace_legacy_v410': True})
             receipt = json.loads((f['root'] / 'publication-receipt.json').read_text())
             self.assertTrue(receipt['replace_legacy_v410'])
+
+    def test_intel_retry_assembles_once_with_original_source_and_real_new_run(self):
+        with self.fixture() as f:
+            f['evidence']['artifacts'].pop(resume.INTEL)
+            path = next((f['root'] / 'packages' / resume.INTEL).glob('*.build.json'))
+            record = json.loads(path.read_text())
+            record['runUrl'] = f'https://github.com/{resume.TARGET}/actions/runs/98765'
+            path.write_text(json.dumps(record))
+            pins = {'ORV_RELEASE_TAG': f['plan']['official']['tag'], 'ORV_ORIGINAL_SNAPSHOT': SOURCE_SHA,
+                    'ORV_BUILD_NUMBER': '35', 'ORV_BUILD_PLAN_SHA256': resume.digest(f['raw'])}
+            with mock.patch.dict(os.environ, pins):
+                resume.publish_existing(f['repo'], f['root'], f['evidence'], retry_intel=True)
+            f['source_check'].assert_called_once_with(RUN_ID, retry_intel=True)
+            f['verify'].assert_called_once()
+            f['publish'].assert_called_once()
+            receipt = json.loads((f['root'] / 'publication-receipt.json').read_text())
+            self.assertEqual(receipt['rebuilt_package'], {'name': resume.INTEL, 'run_id': 98765})
+            self.assertEqual(receipt['source_run_id'], RUN_ID)
+            self.assertTrue(receipt['native_rebuild'])
 
     def test_retaining_newer_publication_does_not_claim_requested_build_was_published(self):
         with self.fixture() as f:

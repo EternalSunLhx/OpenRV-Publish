@@ -1,0 +1,144 @@
+name: 补建 Intel Mac 并发布 OpenRV 4.1.1 (Manual)
+run-name: OpenRV v4.1.1 Intel recovery for build 39 (original run 11)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: openrv-intel-recovery-411
+  cancel-in-progress: false
+
+# The product number is 28 + the original release workflow run number.
+# Both jobs verify the exact preflight plan from that release. No tag is moved.
+env:
+  SOURCE_RUN_ID: '52924463765'
+  ORV_ORIGINAL_SNAPSHOT: c061db2b0cb8c7de45ac73469617cab470025319
+  ORV_BUILD_PLAN_SHA256: a51f3ef0af2b955c2d446a7545fe3a0843360ab59d8b460a5bf7f28b17f95981
+  ORV_RELEASE_TAG: v4.1.1
+  ORV_BUILD_NUMBER: '39'
+  ORV_REQUIRE_GUI_SMOKE: 'true'
+  ORV_REPLACE_LEGACY_V410: 'false'
+  PYTHONNOUSERSITE: '1'
+  PYTHONDONTWRITEBYTECODE: '1'
+
+jobs:
+  intel:
+    name: Rebuild and verify macOS x86_64
+    if: github.repository == 'EternalSunLhx/OpenRV-Publish' && github.ref == 'refs/heads/main'
+    runs-on: macos-15-intel
+    timeout-minutes: 360
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '15.0'
+      CMAKE_BUILD_PARALLEL_LEVEL: '2'
+      ORV_JOBS: '2'
+    outputs:
+      package_id: ${{ steps.package.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the recovery controller
+        run: |
+          python3 -B tools/refresh_patch_manifest.py --check
+          python3 -B -m unittest discover -s ci/localized-release/tests -p test_resume_release.py -v
+      - name: Authenticate original preflight and both successful native uploads
+        id: original
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B ci/localized-release/resume_release.py discover --retry-intel --source-run "$SOURCE_RUN_ID"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ steps.original.outputs.input_id }}
+          run-id: ${{ env.SOURCE_RUN_ID }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/openrv-publication-recovery/input
+          merge-multiple: true
+          digest-mismatch: error
+      - name: Restore the original source and keep the new runner tools separate
+        run: |
+          set -euo pipefail
+          python3 -B ci/localized-release/resume_release.py materialize-intel --retry-intel --source-run "$SOURCE_RUN_ID"
+          git -c core.autocrlf=false submodule update --init --recursive
+          mkdir _release_work/recovery
+          git archive "$GITHUB_SHA" .github/actions/localized-build-macos ci | tar -xf - -C _release_work/recovery
+      - uses: ./_release_work/recovery/.github/actions/localized-build-macos
+        with:
+          arch-type: x86_64
+          xcode-version: '16.4'
+      - name: Upload verified Intel package
+        id: package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: localized-release-macOS-x86_64
+          path: dist/localized-release/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  publish:
+    name: Verify all three platforms and publish v4.1.1
+    needs: intel
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    concurrency:
+      group: openrv-official-release-upload
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Recheck the original release and resolve exact artifact IDs
+        id: original
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B ci/localized-release/resume_release.py discover --retry-intel --source-run "$SOURCE_RUN_ID"
+      - name: Download original build plan
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ steps.original.outputs.input_id }}
+          run-id: ${{ env.SOURCE_RUN_ID }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/openrv-publication-recovery/input
+          merge-multiple: true
+          digest-mismatch: error
+      - name: Download unchanged Windows and Apple Silicon packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ steps.original.outputs.package_ids }}
+          run-id: ${{ env.SOURCE_RUN_ID }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/openrv-publication-recovery/packages
+          merge-multiple: false
+          digest-mismatch: error
+      - name: Download the verified Intel package from this run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.intel.outputs.package_id }}
+          path: ${{ runner.temp }}/openrv-publication-recovery/packages/localized-release-macOS-x86_64
+          merge-multiple: true
+          digest-mismatch: error
+      - name: Reconstruct build 39 and publish only after all original checks pass
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B ci/localized-release/resume_release.py publish --retry-intel --source-run "$SOURCE_RUN_ID"
+      - name: Preserve the original evidence and publication receipt
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: intel-recovery-receipt
+          path: |
+            ${{ runner.temp }}/openrv-publication-recovery/source-evidence.json
+            ${{ runner.temp }}/openrv-publication-recovery/publication-receipt.json
+          if-no-files-found: warn
+          retention-days: 14

@@ -81,7 +81,7 @@ runs:
       id: macos_graphics_readiness
       shell: bash
       run: |
-        python3 -B ci/localized-release/macos_graphics_gate.py \
+        python3 -B "$GITHUB_ACTION_PATH/../../../ci/localized-release/macos_graphics_gate.py" \
           --qt "$QT_ROOT_DIR" --arch '${{ inputs.arch-type }}' \
           --build "$RUNNER_TEMP/openrv-macos-gl-readiness" \
           --output "_release_work/macos-gl-readiness-${{ inputs.arch-type }}"
@@ -99,7 +99,20 @@ runs:
         set -euo pipefail
         python3 -m pip install -r requirements.txt
         python3 -m pip install 'delocate==0.13.0'
-        brew install --formula ninja readline sqlite3 xz zlib tcl-tk@8 python-tk autoconf automake libtool yasm meson nasm pkg-config glew ccache icu4c
+        if [[ "$(uname -m)" == x86_64 ]]; then
+          # build-macos.sh disables compiler caching. Building Homebrew's ccache
+          # from source on Intel also builds LLVM and exhausts the runner timeout.
+          # Use the selected Python for Meson and Tcl/Tk 8 for OpenRV's own Python.
+          export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_UPGRADE=1
+          python3 -m pip install --only-binary=:all: 'meson==1.12.1'
+          brew install --formula ninja readline sqlite3 xz zlib tcl-tk@8 autoconf automake libtool yasm nasm pkg-config glew icu4c
+          meson --version
+          # Upstream make_python.py queries this prefix even for a custom Python.
+          brew --prefix python-tk
+          PKG_CONFIG_PATH="$(brew --prefix tcl-tk@8)/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" pkg-config --modversion tcl tk
+        else
+          brew install --formula ninja readline sqlite3 xz zlib tcl-tk@8 python-tk autoconf automake libtool yasm meson nasm pkg-config glew ccache icu4c
+        fi
         rustup toolchain install 1.100.0 --profile minimal
         echo 'RUSTUP_TOOLCHAIN=1.100.0' >> "$GITHUB_ENV"
     - name: Verify the installed Qt SDK dependency closure before compiling

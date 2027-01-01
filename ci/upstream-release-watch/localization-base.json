@@ -22,7 +22,7 @@
       "source": ".github/actions/localized-build-macos/action.yml",
       "destination": ".github/actions/localized-build-macos/action.yml",
       "mode": "100644",
-      "sha256": "100b8363e8667234e4b2006b73b0bc5002a57f76049e104c669c5502410b0076",
+      "sha256": "69c6323065d0b793ac3ec3b1fa4557ba52c411d9eafe88a9c14d15680746cbe5",
       "replace": false
     },
     {
@@ -211,7 +211,7 @@
       "source": "ci/localized-release/macos_graphics_gate.py",
       "destination": "ci/localized-release/macos_graphics_gate.py",
       "mode": "100644",
-      "sha256": "0b8dce85001cc801b5d5aafc4724914e1cb9be1ee372ebd4b444e22cbb16a994",
+      "sha256": "7c01f63923a06e7d5e604163de4cd910acdfbb96a8e2b53db686d69a0b7cc947",
       "replace": false
     },
     {
@@ -330,7 +330,7 @@
       "source": "ci/localized-release/resume_release.py",
       "destination": "ci/localized-release/resume_release.py",
       "mode": "100644",
-      "sha256": "111a0e3434cf09be2be89fc9e843ee5f06079b2c83c471b6c8549bc4fec8cf44",
+      "sha256": "57ba4f5452de3d72507d969ac2179c763c52ab9c9c112f1e5486f4a0986975c9",
       "replace": false
     },
     {
@@ -582,7 +582,7 @@
       "source": "ci/localized-release/tests/test_resume_release.py",
       "destination": "ci/localized-release/tests/test_resume_release.py",
       "mode": "100644",
-      "sha256": "347102b88970a82a1d1625c2c7b15369a2d5399c2cf2323006b93799b97cb11c",
+      "sha256": "0ef45b3bb7f8747afc87180214aec2cef403a1937f84333eb622ad2ec4cf64d1",
       "replace": false
     },
     {
